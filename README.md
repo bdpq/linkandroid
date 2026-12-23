@@ -114,9 +114,9 @@ device.tapText("联系人", timeout=5)
 ```
 
 - 保存任务后可以加多个文件，`main.py` 是入口
-- 编辑器右侧面板有三个标签页：手机预览、AI 修改任务、开发文档；「调试运行」直接在选中的设备上跑
+- 编辑器右侧面板有手机预览、开发文档两个标签页；「调试运行」直接在选中的设备上跑
 - 任务可以设 Cron 定时、选多台设备同时执行，每次运行都留日志
-- 环境里预装了 requests、Pillow，脚本里还能通过 `la.llm.call()` 调配置好的大模型
+- 环境里预装了 requests、Pillow 等常用库
 
 | 任务列表 | 任务编辑器 |
 |:---:|:---:|
@@ -150,14 +150,6 @@ linkandroid task run <id>     # 运行任务，--device 指定设备
 linkandroid task history <id> # 查看运行记录
 linkandroid skill             # 打印完整用法和接口文档
 ```
-
-## AI 模型
-
-「设置 → 大模型设置」里管理模型：官方提供的额度、第三方网关，或者填自己的 API Key 接 OpenAI、DeepSeek、Gemini、Claude、通义、智谱，也可以指向 Ollama、LM Studio 这类本地服务。目前内置 47+ 家厂商的配置。
-
-配好之后，任务编辑器里的「AI 修改任务」会用它改写脚本，脚本里的 `la.llm.call()` 用的也是同一套配置。
-
-![大模型设置](demo/image/setting-model.png)
 
 ## 本地开发
 

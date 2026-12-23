@@ -77,7 +77,6 @@ export default defineConfig(({command}) => {
                         "page/about.html",
                         "page/guide.html",
                         "page/monitor.html",
-                        "page/payment.html",
                         "page/setup.html",
                         "page/log.html",
                     ];
@@ -165,7 +164,6 @@ export default defineConfig(({command}) => {
                     about: path.resolve(__dirname, "page/about.html"),
                     guide: path.resolve(__dirname, "page/guide.html"),
                     setup: path.resolve(__dirname, "page/setup.html"),
-                    payment: path.resolve(__dirname, "page/payment.html"),
                     monitor: path.resolve(__dirname, "page/monitor.html"),
                     log: path.resolve(__dirname, "page/log.html"),
                 },

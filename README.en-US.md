@@ -115,9 +115,9 @@ device.tapText("Contacts", timeout=5)
 ```
 
 - Save a task and it can hold several files, with `main.py` as the entry point
-- The right panel has three tabs: phone preview, AI edit, developer docs; Run debug executes on the selected phone
+- The right panel has two tabs: phone preview and developer docs; Run debug executes on the selected phone
 - Tasks can run on a cron schedule, across several phones at once, and every run keeps a log
-- requests and Pillow are preinstalled, and scripts can call the configured model through `la.llm.call()`
+- requests and Pillow are preinstalled
 
 | Task list | Task editor |
 |:---:|:---:|
@@ -151,14 +151,6 @@ linkandroid task run <id>     # run a task, --device to pick a phone
 linkandroid task history <id> # run history
 linkandroid skill             # print the full guide and API reference
 ```
-
-## AI models
-
-Settings → Models manages providers: the official balance, third-party gateways, or your own API key for OpenAI, DeepSeek, Gemini, Claude, Qwen, Zhipu, and local servers such as Ollama and LM Studio. Configuration for 47+ providers is built in.
-
-Once a model is set, AI edit in the task editor rewrites scripts with it, and `la.llm.call()` inside a script uses the same configuration.
-
-![Model settings](demo/image/setting-model.png)
 
 ## Development
 

@@ -6,7 +6,6 @@ import {rendererLoadPath} from '../lib/env-main'
 import {PageGuide} from './guide'
 import {PageSetup} from './setup'
 import {DevToolsManager} from '../lib/devtools'
-import {PagePayment} from './payment'
 import {PageMonitor} from './monitor'
 import {PageLog} from './log'
 
@@ -14,7 +13,6 @@ const Pages = {
     thirdPartyImageBeautifier: PageThirdPartyImageBeautifier,
     guide: PageGuide,
     setup: PageSetup,
-    payment: PagePayment,
     monitor: PageMonitor,
     log: PageLog,
 }

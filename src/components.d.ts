@@ -118,8 +118,6 @@ declare module 'vue' {
     PageHeader: typeof import('./components/PageHeader.vue')['default']
     PageNav: typeof import('./components/PageNav.vue')['default']
     PageWebviewStatus: typeof import('./components/common/PageWebviewStatus.vue')['default']
-    ProUpgrade: typeof import('./components/common/ProUpgrade.vue')['default']
-    ProUpgradeView: typeof import('./components/common/ProUpgradeView.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SettingAbout: typeof import('./components/Setting/SettingAbout.vue')['default']

@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import {onBeforeUnmount, onMounted} from 'vue'
+import {AppConfig} from '../../config'
+import {t} from '../../lang'
+import {useSettingStore} from '../../store/modules/setting'
+import {testActionSet, testActionUnset} from '../../utils/test'
+import UpdaterButton from '../common/UpdaterButton.vue'
+
+const setting = useSettingStore()
+const licenseYear = new Date().getFullYear()
+
+const doOpenLog = async () => {
+    await window.$mapi.app.openPath(window.$mapi.log.root())
+}
+
+onMounted(() => {
+    testActionSet('setting.about.openLog', () => doOpenLog())
+})
+
+onBeforeUnmount(() => {
+    testActionUnset('setting.about.openLog')
+})
+</script>
+
+<template>
+    <div class="flex mb-3">
+        <div class="w-20">{{ t('common.version') }}</div>
+        <div class="flex-grow">
+            <div>v{{ AppConfig.version }} Build {{ setting.buildInfo.buildId }}</div>
+            <div class="pt-2">
+                <UpdaterButton />
+            </div>
+        </div>
+    </div>
+    <div class="flex mb-3 items-center">
+        <div class="w-20">{{ t('common.officialSite') }}</div>
+        <div class="flex-grow flex items-center">
+            <a :href="AppConfig.website" target="_blank" class="text-link">
+                {{ AppConfig.website }}
+            </a>
+            <a-button class="ml-3" size="mini" @click="doOpenLog">
+                <template #icon>
+                    <i-lucide-file />
+                </template>
+                {{ t('nav.log') }}
+            </a-button>
+        </div>
+    </div>
+    <div class="flex mb-3 items-center">
+        <div class="w-20">{{ t('about.disclaimer') }}</div>
+        <div class="flex-grow">
+            {{ t('about.license') }}
+        </div>
+    </div>
+    <div class="mb-3">
+        <a
+            :href="AppConfig.websiteGithub"
+            target="_blank"
+            class="bg-gray-100 dark:bg-gray-700 w-48 mr-1 rounded-lg py-2 px-8 inline-flex items-center mb-3 hover:shadow-lg"
+        >
+            <img src="./../../assets/image/github.svg" class="w-12 h-12 mr-2" />
+            <div class="flex-grow">Github</div>
+        </a>
+        <a
+            :href="AppConfig.websiteGitee"
+            target="_blank"
+            class="bg-gray-100 dark:bg-gray-700 w-48 mr-1 rounded-lg py-2 px-8 inline-flex items-center hover:shadow-lg"
+        >
+            <img src="./../../assets/image/gitee.svg" class="w-12 h-12 mr-2" />
+            <div class="flex-grow">Gitee</div>
+        </a>
+    </div>
+    <div class="text-gray-400">&copy; {{ licenseYear }} {{ AppConfig.title }}</div>
+</template>

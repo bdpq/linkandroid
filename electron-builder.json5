@@ -1,0 +1,142 @@
+// @see https://www.electron.build/configuration/configuration
+{
+    "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+    "appId": "LinkAndroid",
+    "asar": true,
+    "npmRebuild": false,
+    "publish": [],
+    "productName": "LinkAndroid",
+    "directories": {
+        "output": "dist-release",
+        "buildResources": "electron/resources/build"
+    },
+    "afterPack": "./scripts/build-optimize.cjs",
+    "files": [
+        "dist",
+        "dist-electron"
+    ],
+    "win": {
+        icon: "electron/resources/build/logo.ico",
+        "target": [
+            {
+                "target": "nsis",
+                "arch": [
+                    "x64",
+                    "arm64"
+                ]
+            },
+        ],
+        "artifactName": "${productName}-${version}-win-${arch}.${ext}",
+        "extraResources": [
+            {
+                "from": "electron/resources/extra",
+                "to": "extra",
+                "filter": [
+                    "common/**",
+                    "win-*/**"
+                ]
+            }
+        ]
+    },
+    "nsis": {
+        "artifactName": "${productName}-${version}-win-setup-${arch}.${ext}",
+        "shortcutName": "${productName}",
+        "uninstallDisplayName": "${productName}",
+        "oneClick": false,
+        "perMachine": false,
+        "allowToChangeInstallationDirectory": true,
+        "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+        "artifactName": "${productName}-${version}-win-portable-${arch}.${ext}",
+        "requestExecutionLevel": "user"
+    },
+    "appx": {
+        "identityName": "LinkAndroid",
+        "publisher": "CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXX",
+        "publisherDisplayName": "LinkAndroid",
+        "languages": [
+            "zh-CN",
+            "en-US",
+            "zh-TW"
+        ],
+        "artifactName": "${productName}-${version}-win-appx-${arch}.${ext}",
+    },
+    "mac": {
+        "icon": "logo.icns",
+        "target": [
+            {
+                "target": "dmg",
+                "arch": [
+                    "x64",
+                    "arm64"
+                ],
+            },
+            {
+                // 自动升级优先使用 zip（解压后替换 .app，无需挂载磁盘镜像）
+                "target": "zip",
+                "arch": [
+                    "x64",
+                    "arm64"
+                ]
+            }
+        ],
+        "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+        "extraResources": [
+            {
+                "from": "electron/resources/extra",
+                "to": "extra",
+                "filter": [
+                    "common/**",
+                    "osx/**",
+                    "osx-*/**"
+                ]
+            }
+        ],
+        "x64ArchFiles": "Contents/Resources/extra/**/*",
+        "entitlementsInherit": "./entitlements.mac.plist",
+        "entitlements": "./entitlements.mac.plist",
+        "extendInfo": {
+            "NSDocumentsFolderUsageDescription": "Application requests access to the user's Documents folder.",
+            "NSAudioCaptureUsageDescription": "Application requests access to record system audio while capturing the screen.",
+            "NSAppleMusicUsageDescription": "LinkAndroid never reads your music or media library. The system may still ask during media service startup; choosing Don't Allow does not affect any feature."
+        },
+        "type": "development",
+        "darkModeSupport": true,
+        "hardenedRuntime": true,
+        "identity": null
+    },
+    "linux": {
+        "icon": "logo.icns",
+        "maintainer": "LinkAndroid",
+        "category": "Utility",
+        "target": [
+            {
+                "target": "AppImage",
+                "arch": [
+                    "x64",
+                    "arm64"
+                ]
+            },
+            {
+                "target": "deb",
+                "arch": [
+                    "x64",
+                    "arm64"
+                ]
+            }
+        ],
+        "artifactName": "${productName}-${version}-linux-${arch}.${ext}",
+        "extraResources": [
+            {
+                "from": "electron/resources/extra",
+                "to": "extra",
+                "filter": [
+                    "common/**",
+                    "linux-*/**"
+                ]
+            }
+        ]
+    },
+    "afterSign": "./scripts/notarize.cjs"
+}

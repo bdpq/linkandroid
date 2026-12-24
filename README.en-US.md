@@ -79,7 +79,7 @@ A screenshot opens the built-in beautifier, where you add a device frame and a g
 
 ## Files and apps
 
-The file manager has list and grid views and sorts by name, time or size. Upload, download and batch delete sit in the toolbar above the list, and Add file pushes a file from the computer to the phone. App management lists installed apps with their package names and icons, uninstalls them in batches, and installs any APK you pick.
+The file manager has list and grid views and sorts by name, time or size. Upload, download and batch delete sit in the toolbar above the list; Add file picks one or more files to push to the phone, Upload folder pushes a folder recursively, and duplicate names on the phone can be kept as renamed copies, skipped, or overwritten. App management lists installed apps with their package names and icons, uninstalls them in batches, and installs any APK you pick.
 
 | Files | Apps |
 |:---:|:---:|

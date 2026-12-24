@@ -13,7 +13,8 @@ const show = (d: DeviceRecord) => {
         return
     }
     device.value = d
-    window.$mapi.file.openFile().then((path) => {
+    window.$mapi.file.openFile().then((picked) => {
+        const path = Array.isArray(picked) ? picked[0] : picked
         if (path) {
             Dialog.loadingOn(t('device.installing'))
             window.$mapi.adb

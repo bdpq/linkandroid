@@ -101,7 +101,8 @@ const doBatchAction = async (action: string) => {
     const deviceIds = Array.from(selectedDeviceIds.value)
     if (deviceIds.length === 0) return
     if (action === 'install') {
-        const path = await window.$mapi.file.openFile()
+        const picked = await window.$mapi.file.openFile()
+        const path = Array.isArray(picked) ? picked[0] : picked
         if (path) {
             Dialog.loadingOn(t('device.installing'))
             try {

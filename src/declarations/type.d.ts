@@ -239,9 +239,9 @@ type DefsMapi = {
                     name: string
                     extensions: string[]
                 }[]
-                properties?: 'multiSelections'[]
+                properties?: ('multiSelections' | 'openFile')[]
             } = {},
-        ) => Promise<string | null>
+        ) => Promise<string | string[] | null>
         openDirectory: (options: {} = {}) => Promise<string | null>
         openSave: (options: {} = {}) => Promise<string | null>
         pathForFile: (file: File) => string

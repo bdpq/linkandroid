@@ -151,8 +151,40 @@ const transferTitle = ref('')
 const transferDetail = ref('')
 const transferPercent = ref(0)
 
+type UploadNode = {
+    name: string
+    localPath: string
+    isDirectory: boolean
+    size: number
+    children?: UploadNode[]
+}
+
+type UploadOp =
+    | {type: 'mkdir'; remotePath: string}
+    | {type: 'delete'; remotePath: string}
+    | {type: 'push'; localPath: string; remotePath: string; size: number}
+
+type UploadConflict = {
+    relativePath: string
+    localType: 'file' | 'directory'
+    remoteType: 'file' | 'directory'
+}
+
+type ConflictStrategy = 'keepBoth' | 'skip' | 'overwrite'
+
+const conflictVisible = ref(false)
+const conflictItems = ref<UploadConflict[]>([])
+const conflictStrategy = ref<ConflictStrategy>('keepBoth')
+const conflictPreview = computed(() => conflictItems.value.slice(0, 8))
+let conflictResolve: ((strategy: ConflictStrategy | null) => void) | null = null
+
 const joinPath = (base: string, name: string) => {
     return `${(base || '').replace(/\/+$/, '')}/${name}`
+}
+
+const baseName = (path: string) => {
+    const parts = path.split(/[\\/]/)
+    return parts[parts.length - 1] || ''
 }
 
 const resetTransfer = () => {
@@ -207,33 +239,267 @@ const doDelete = async () => {
     doRefresh().then()
 }
 
-const uploadPath = async (path: string) => {
-    const fileName = window.$mapi.app.isPlatform('win') ? path.split('\\').pop() : path.split('/').pop()
-    const devicePath = joinPath(filePath.value, fileName || '')
+const readLocalNode = async (localPath: string, name: string): Promise<UploadNode> => {
+    const stat = await window.$mapi.file.stat(localPath, {isDataPath: false})
+    if (!stat.isDirectory) {
+        return {name, localPath, isDirectory: false, size: stat.size}
+    }
+    const children = await window.$mapi.file.list(localPath, {isDataPath: false})
+    const nodes: UploadNode[] = []
+    for (const child of children) {
+        nodes.push(await readLocalNode(child.pathname, child.name))
+    }
+    return {name, localPath, isDirectory: true, size: 0, children: nodes}
+}
+
+const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
+
+const uniqueRemoteName = (entries: Map<string, 'file' | 'directory'>, name: string, isDirectory: boolean) => {
+    if (!entries.has(name)) return name
+    let base = name
+    let ext = ''
+    if (!isDirectory) {
+        const idx = name.lastIndexOf('.')
+        if (idx > 0) {
+            base = name.slice(0, idx)
+            ext = name.slice(idx)
+        }
+    }
+    let i = 1
+    while (entries.has(`${base} (${i})${ext}`)) i++
+    return `${base} (${i})${ext}`
+}
+
+const createRemotePlanner = () => {
+    const entriesCache = new Map<string, Map<string, 'file' | 'directory'>>()
+    const virtualDirs = new Map<string, Map<string, 'file' | 'directory'>>()
+    const ensureEntries = async (remoteDir: string) => {
+        const key = remoteDir || '/'
+        if (entriesCache.has(key)) return entriesCache.get(key)!
+        let entries: Map<string, 'file' | 'directory'>
+        if (virtualDirs.has(key)) {
+            entries = virtualDirs.get(key)!
+        } else {
+            entries = new Map()
+            try {
+                const files = await window.$mapi.adb.fileList(device.value.id, key)
+                for (const f of files) {
+                    entries.set(f.name, f.type === 'directory' ? 'directory' : 'file')
+                }
+            } catch {
+                // Directory may not exist yet or cannot be listed; treat as empty
+            }
+        }
+        entriesCache.set(key, entries)
+        return entries
+    }
+    const markVirtual = (remoteDir: string) => {
+        const key = remoteDir || '/'
+        const entries = new Map<string, 'file' | 'directory'>()
+        virtualDirs.set(key, entries)
+        entriesCache.set(key, entries)
+    }
+    return {ensureEntries, markVirtual}
+}
+
+const detectUploadConflicts = async (nodes: UploadNode[], targetDir: string) => {
+    const planner = createRemotePlanner()
+    const conflicts: UploadConflict[] = []
+    const walk = async (node: UploadNode, parentRemote: string, relPrefix: string) => {
+        const entries = await planner.ensureEntries(parentRemote)
+        const existing = entries.get(node.name)
+        const rel = relPrefix ? `${relPrefix}/${node.name}` : node.name
+        if (node.isDirectory) {
+            if (existing === 'file') {
+                conflicts.push({relativePath: rel, localType: 'directory', remoteType: 'file'})
+            } else if (existing === 'directory') {
+                for (const child of node.children || []) {
+                    await walk(child, joinPath(parentRemote, node.name), rel)
+                }
+            }
+            return
+        }
+        if (existing) {
+            conflicts.push({relativePath: rel, localType: 'file', remoteType: existing})
+        }
+    }
+    for (const node of nodes) {
+        await walk(node, targetDir, '')
+    }
+    return conflicts
+}
+
+const buildUploadOps = async (nodes: UploadNode[], targetDir: string, strategy: ConflictStrategy) => {
+    const {ensureEntries, markVirtual} = createRemotePlanner()
+    const ops: UploadOp[] = []
+    const walk = async (node: UploadNode, parentRemote: string) => {
+        const entries = await ensureEntries(parentRemote)
+        const existing = entries.get(node.name)
+        let name = node.name
+        let remotePath = joinPath(parentRemote, name)
+        if (existing === undefined) {
+            entries.set(name, node.isDirectory ? 'directory' : 'file')
+        } else if (node.isDirectory && existing === 'directory') {
+            // Merge into the existing folder; nested duplicates are resolved one by one
+            for (const child of node.children || []) {
+                await walk(child, remotePath)
+            }
+            return
+        } else if (strategy === 'skip') {
+            return
+        } else if (strategy === 'keepBoth') {
+            name = uniqueRemoteName(entries, node.name, node.isDirectory)
+            remotePath = joinPath(parentRemote, name)
+            entries.set(name, node.isDirectory ? 'directory' : 'file')
+        } else {
+            const localType = node.isDirectory ? 'directory' : 'file'
+            if (existing !== localType) {
+                ops.push({type: 'delete', remotePath})
+            }
+            entries.set(name, localType)
+        }
+        if (node.isDirectory) {
+            markVirtual(remotePath)
+            ops.push({type: 'mkdir', remotePath})
+            for (const child of node.children || []) {
+                await walk(child, remotePath)
+            }
+        } else {
+            ops.push({type: 'push', localPath: node.localPath, remotePath, size: node.size})
+        }
+    }
+    for (const node of nodes) {
+        await walk(node, targetDir)
+    }
+    return ops
+}
+
+const askConflictStrategy = (conflicts: UploadConflict[]): Promise<ConflictStrategy | null> => {
+    conflictItems.value = conflicts
+    conflictStrategy.value = 'keepBoth'
+    conflictVisible.value = true
+    return new Promise((resolve) => {
+        conflictResolve = resolve
+    })
+}
+
+const doConflictConfirm = () => {
+    conflictVisible.value = false
+    conflictResolve?.(conflictStrategy.value)
+    conflictResolve = null
+}
+
+const doConflictCancel = () => {
+    conflictVisible.value = false
+    conflictResolve?.(null)
+    conflictResolve = null
+}
+
+const uploadPaths = async (paths: string[]) => {
+    if (!paths.length) return
+    const nodes: UploadNode[] = []
+    try {
+        for (const p of paths) {
+            const name = baseName(p)
+            if (name) nodes.push(await readLocalNode(p, name))
+        }
+    } catch (e: any) {
+        Dialog.tipError(mapError(e?.message || e || ''))
+        return
+    }
+    if (!nodes.length) return
+    const targetDir = filePath.value || '/'
     transferRunning.value = true
     transferTitle.value = t('device.fileUploading')
-    transferDetail.value = fileName || ''
+    transferDetail.value = ''
     transferPercent.value = 0
-    let uploaded = false
+    let succeeded = 0
     try {
-        await window.$mapi.adb.filePush(device.value.id, path, devicePath, {
-            progress: onTransferProgress,
-        })
-        uploaded = true
-        Dialog.tipSuccess(t('common.success'))
+        const conflicts = await detectUploadConflicts(nodes, targetDir)
+        let strategy: ConflictStrategy = 'keepBoth'
+        if (conflicts.length > 0) {
+            const picked = await askConflictStrategy(conflicts)
+            if (!picked) {
+                resetTransfer()
+                return
+            }
+            strategy = picked
+        }
+        const ops = await buildUploadOps(nodes, targetDir, strategy)
+        if (ops.length === 0) {
+            resetTransfer()
+            Dialog.tipSuccess(t('device.fileUploadNothing'))
+            return
+        }
+        const totalBytes = ops.reduce((sum, op) => sum + (op.type === 'push' ? op.size : 0), 0)
+        let completedBytes = 0
+        const failedMessages: string[] = []
+        for (let i = 0; i < ops.length; i++) {
+            const op = ops[i]
+            const label = baseName(op.remotePath) || op.remotePath
+            transferDetail.value = `(${i + 1}/${ops.length}) ${label}`
+            transferPercent.value = totalBytes > 0 ? Math.round((completedBytes / totalBytes) * 100) : 0
+            try {
+                if (op.type === 'mkdir') {
+                    await window.$mapi.adb.shell(device.value.id, `mkdir -p ${shellQuote(op.remotePath)}`)
+                    succeeded++
+                } else if (op.type === 'delete') {
+                    await window.$mapi.adb.fileDelete(device.value.id, op.remotePath)
+                } else {
+                    await window.$mapi.adb.filePush(device.value.id, op.localPath, op.remotePath, {
+                        progress: (stats: {bytesTransferred?: number}) => {
+                            if (totalBytes <= 0) return
+                            const current = Math.min(stats?.bytesTransferred || 0, op.size || 0)
+                            transferPercent.value = Math.max(
+                                0,
+                                Math.min(100, Math.round(((completedBytes + current) / totalBytes) * 100)),
+                            )
+                        },
+                    })
+                    completedBytes += op.size || 0
+                    succeeded++
+                }
+            } catch (e: any) {
+                failedMessages.push(`${label}：${mapError(e?.message || e || '')}`)
+            }
+        }
+        if (failedMessages.length === 0) {
+            Dialog.tipSuccess(t('device.fileUploadSuccess'))
+        } else if (succeeded === 0) {
+            Dialog.tipError(`${t('common.failed')}：${failedMessages.slice(0, 5).join('、')}`)
+        } else {
+            Dialog.tipError(
+                t('device.fileUploadPartial', {
+                    success: `${succeeded}`,
+                    failed: `${failedMessages.length}`,
+                }) + `：${failedMessages.slice(0, 5).join('、')}`,
+            )
+        }
     } catch (e: any) {
         Dialog.tipError(mapError(e?.message || e || ''))
     } finally {
         resetTransfer()
-        // 失败时不刷新，避免同一条设备错误再弹一次
-        if (uploaded) doRefresh().then()
+        if (succeeded > 0) doRefresh().then()
     }
 }
 
+const uploadPath = async (path: string) => {
+    await uploadPaths([path])
+}
+
 const doUpload = async () => {
-    const path = await window.$mapi.file.openFile()
+    const res: any = await window.$mapi.file.openFile({
+        properties: ['multiSelections'],
+    })
+    if (!res) return
+    const paths = Array.isArray(res) ? res : [res]
+    await uploadPaths(paths)
+}
+
+const doUploadFolder = async () => {
+    const path = await window.$mapi.file.openDirectory()
     if (!path) return
-    await uploadPath(path)
+    await uploadPaths([path])
 }
 
 const pullFile = async (deviceId: string, sourcePath: string, targetPath: string) => {
@@ -486,6 +752,12 @@ defineExpose({
                         </template>
                         {{ $t('common.addFile') }}
                     </a-button>
+                    <a-button class="mr-1" @click="doUploadFolder" :disabled="transferRunning">
+                        <template #icon>
+                            <i-lucide-folder-open />
+                        </template>
+                        {{ $t('device.fileUploadFolder') }}
+                    </a-button>
                     <a-button class="mr-1" @click="doDownload" :disabled="transferRunning">
                         <template #icon>
                             <i-lucide-download />
@@ -572,6 +844,36 @@ defineExpose({
                     </div>
                 </div>
             </div>
+        </div>
+    </a-modal>
+    <a-modal
+        v-model:visible="conflictVisible"
+        width="min(520px, 92vw)"
+        :footer="false"
+        :mask-closable="false"
+        title-align="start"
+        @cancel="doConflictCancel"
+    >
+        <template #title>
+            {{ $t('device.fileConflictTitle') }}
+        </template>
+        <div class="text-sm mb-2">{{ $t('device.fileConflictDesc', {count: `${conflictItems.length}`}) }}</div>
+        <div class="max-h-40 overflow-auto border border-solid border-gray-200 rounded p-2 mb-3 text-xs">
+            <div v-for="c in conflictPreview" :key="c.relativePath" class="py-0.5 break-all">
+                {{ c.relativePath }}
+            </div>
+            <div v-if="conflictItems.length > conflictPreview.length" class="text-gray-400">
+                … {{ conflictItems.length - conflictPreview.length }}
+            </div>
+        </div>
+        <a-radio-group v-model="conflictStrategy" class="flex flex-col gap-2">
+            <a-radio value="keepBoth">{{ $t('device.fileConflictKeepBoth') }}</a-radio>
+            <a-radio value="skip">{{ $t('device.fileConflictSkip') }}</a-radio>
+            <a-radio value="overwrite">{{ $t('device.fileConflictOverwrite') }}</a-radio>
+        </a-radio-group>
+        <div class="flex justify-end mt-4">
+            <a-button class="mr-2" @click="doConflictCancel">{{ $t('common.cancel') }}</a-button>
+            <a-button type="primary" @click="doConflictConfirm">{{ $t('common.confirm') }}</a-button>
         </div>
     </a-modal>
 </template>
